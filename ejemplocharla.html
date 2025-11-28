@@ -1,0 +1,499 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  BookOpen, 
+  GraduationCap, 
+  LayoutDashboard, 
+  Plus, 
+  Volume2, 
+  Trash2, 
+  Play, 
+  CheckCircle, 
+  XCircle,
+  Menu,
+  ChevronRight,
+  Save,
+  Users
+} from 'lucide-react';
+
+// --- DATOS INICIALES (MOCK DATA) ---
+const INITIAL_VOCAB = [
+  { id: 1, hanzi: '你好', pinyin: 'nǐ hǎo', meaning: 'Hola', level: 'HSK 1', type: 'Saludo' },
+  { id: 2, hanzi: '谢谢', pinyin: 'xiè xie', meaning: 'Gracias', level: 'HSK 1', type: 'Saludo' },
+  { id: 3, hanzi: '猫', pinyin: 'māo', meaning: 'Gato', level: 'HSK 2', type: 'Animal' },
+  { id: 4, hanzi: '狗', pinyin: 'gǒu', meaning: 'Perro', level: 'HSK 2', type: 'Animal' },
+  { id: 5, hanzi: '喝', pinyin: 'hē', meaning: 'Beber', level: 'HSK 1', type: 'Verbo' },
+  { id: 6, hanzi: '水', pinyin: 'shuǐ', meaning: 'Agua', level: 'HSK 1', type: 'Bebida' },
+  { id: 7, hanzi: '老师', pinyin: 'lǎo shī', meaning: 'Profesor', level: 'HSK 1', type: 'Profesión' },
+  { id: 8, hanzi: '再见', pinyin: 'zài jiàn', meaning: 'Adiós', level: 'HSK 1', type: 'Saludo' },
+];
+
+// --- COMPONENTES AUXILIARES ---
+
+// Botón de Audio (Text-to-Speech)
+const AudioButton = ({ text }) => {
+  const speak = (e) => {
+    e.stopPropagation();
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'zh-CN'; // Configurado para Chino Mandarín
+      window.speechSynthesis.speak(utterance);
+    } else {
+      alert("Tu navegador no soporta síntesis de voz.");
+    }
+  };
+
+  return (
+    <button 
+      onClick={speak} 
+      className="p-2 rounded-full hover:bg-red-50 text-red-500 transition-colors"
+      title="Escuchar pronunciación"
+    >
+      <Volume2 size={18} />
+    </button>
+  );
+};
+
+// Tarjeta de Estadística
+const StatCard = ({ title, value, icon, color }) => (
+  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex items-center gap-4">
+    <div className={`p-3 rounded-lg ${color}`}>
+      {icon}
+    </div>
+    <div>
+      <p className="text-gray-500 text-sm font-medium">{title}</p>
+      <h3 className="text-2xl font-bold text-gray-800">{value}</h3>
+    </div>
+  </div>
+);
+
+// --- COMPONENTE PRINCIPAL ---
+export default function PandaKao() {
+  const [view, setView] = useState('dashboard'); // dashboard, vocab, create-exam, take-exam
+  const [vocab, setVocab] = useState(INITIAL_VOCAB);
+  const [activeQuiz, setActiveQuiz] = useState(null);
+  
+  // Estado para formulario de nueva palabra
+  const [newWord, setNewWord] = useState({ hanzi: '', pinyin: '', meaning: '', level: 'HSK 1', type: '' });
+  
+  // Estado para creación de examen
+  const [examConfig, setExamConfig] = useState({ title: '', questionCount: 5, level: 'All' });
+
+  // Función para agregar palabra
+  const handleAddWord = () => {
+    if (!newWord.hanzi || !newWord.meaning) return;
+    const word = { ...newWord, id: Date.now() };
+    setVocab([word, ...vocab]);
+    setNewWord({ hanzi: '', pinyin: '', meaning: '', level: 'HSK 1', type: '' });
+  };
+
+  // Función para generar examen
+  const generateQuiz = () => {
+    // 1. Filtrar palabras elegibles
+    let pool = vocab;
+    if (examConfig.level !== 'All') {
+      pool = vocab.filter(w => w.level === examConfig.level);
+    }
+
+    // 2. Seleccionar preguntas aleatorias
+    const shuffled = [...pool].sort(() => 0.5 - Math.random());
+    const selected = shuffled.slice(0, examConfig.questionCount);
+
+    // 3. Generar preguntas con distractores
+    const questions = selected.map(correctWord => {
+      // Elegir 3 distractores aleatorios que no sean la palabra correcta
+      const distractors = vocab
+        .filter(w => w.id !== correctWord.id)
+        .sort(() => 0.5 - Math.random())
+        .slice(0, 3);
+      
+      const options = [...distractors, correctWord].sort(() => 0.5 - Math.random());
+      
+      return {
+        target: correctWord,
+        options: options,
+        userAnswer: null
+      };
+    });
+
+    setActiveQuiz({
+      title: examConfig.title || 'Examen de Práctica',
+      questions: questions,
+      score: 0,
+      completed: false,
+      currentQuestionIndex: 0
+    });
+    setView('take-exam');
+  };
+
+  // --- VISTAS ---
+
+  const DashboardView = () => (
+    <div className="space-y-6 animate-fade-in">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-gray-800">Hola, Profe Li 👋</h2>
+        <span className="text-sm text-gray-500">{new Date().toLocaleDateString()}</span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <StatCard 
+          title="Total Palabras" 
+          value={vocab.length} 
+          icon={<BookOpen className="text-blue-600" />} 
+          color="bg-blue-50" 
+        />
+        <StatCard 
+          title="Exámenes Creados" 
+          value="12" 
+          icon={<GraduationCap className="text-red-600" />} 
+          color="bg-red-50" 
+        />
+        <StatCard 
+          title="Alumnos Activos" 
+          value="24" 
+          icon={<Users className="text-green-600" />} 
+          color="bg-green-50" 
+        />
+      </div>
+
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+          <h3 className="font-bold text-gray-800">Acciones Rápidas</h3>
+        </div>
+        <div className="p-6 flex gap-4">
+          <button 
+            onClick={() => setView('vocab')}
+            className="flex-1 bg-blue-50 text-blue-700 p-4 rounded-xl hover:bg-blue-100 transition-colors flex items-center justify-center gap-2 font-medium"
+          >
+            <Plus size={20} /> Agregar Vocabulario
+          </button>
+          <button 
+            onClick={() => setView('create-exam')}
+            className="flex-1 bg-red-50 text-red-700 p-4 rounded-xl hover:bg-red-100 transition-colors flex items-center justify-center gap-2 font-medium"
+          >
+            <GraduationCap size={20} /> Crear Nuevo Examen
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const VocabView = () => (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-gray-800">Banco de Vocabulario</h2>
+        <div className="text-sm text-gray-500">{vocab.length} entradas</div>
+      </div>
+
+      {/* Formulario de Agregar */}
+      <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+        <div className="md:col-span-1">
+          <label className="text-xs font-semibold text-gray-500 uppercase">Hanzi (Carácter)</label>
+          <input 
+            type="text" 
+            placeholder="Ej. 水" 
+            className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-red-200 outline-none"
+            value={newWord.hanzi}
+            onChange={(e) => setNewWord({...newWord, hanzi: e.target.value})}
+          />
+        </div>
+        <div className="md:col-span-1">
+          <label className="text-xs font-semibold text-gray-500 uppercase">Pinyin</label>
+          <input 
+            type="text" 
+            placeholder="Ej. shuǐ" 
+            className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-red-200 outline-none"
+            value={newWord.pinyin}
+            onChange={(e) => setNewWord({...newWord, pinyin: e.target.value})}
+          />
+        </div>
+        <div className="md:col-span-1">
+          <label className="text-xs font-semibold text-gray-500 uppercase">Significado</label>
+          <input 
+            type="text" 
+            placeholder="Ej. Agua" 
+            className="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-red-200 outline-none"
+            value={newWord.meaning}
+            onChange={(e) => setNewWord({...newWord, meaning: e.target.value})}
+          />
+        </div>
+        <div className="md:col-span-1">
+          <label className="text-xs font-semibold text-gray-500 uppercase">Nivel</label>
+          <select 
+            className="w-full mt-1 p-2 border rounded-lg bg-white"
+            value={newWord.level}
+            onChange={(e) => setNewWord({...newWord, level: e.target.value})}
+          >
+            <option>HSK 1</option>
+            <option>HSK 2</option>
+            <option>HSK 3</option>
+          </select>
+        </div>
+        <button 
+          onClick={handleAddWord}
+          className="bg-red-600 text-white p-2 rounded-lg hover:bg-red-700 transition-colors flex justify-center items-center gap-2 h-[42px]"
+        >
+          <Plus size={18} /> Agregar
+        </button>
+      </div>
+
+      {/* Lista de Palabras */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <table className="w-full text-left">
+          <thead className="bg-gray-50 border-b border-gray-100">
+            <tr>
+              <th className="p-4 text-xs font-semibold text-gray-500 uppercase">Hanzi</th>
+              <th className="p-4 text-xs font-semibold text-gray-500 uppercase">Pinyin</th>
+              <th className="p-4 text-xs font-semibold text-gray-500 uppercase">Significado</th>
+              <th className="p-4 text-xs font-semibold text-gray-500 uppercase">Nivel</th>
+              <th className="p-4 text-xs font-semibold text-gray-500 uppercase text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {vocab.map((word) => (
+              <tr key={word.id} className="hover:bg-gray-50 transition-colors">
+                <td className="p-4 text-2xl text-gray-800 font-serif">{word.hanzi}</td>
+                <td className="p-4 text-gray-600 font-medium">{word.pinyin}</td>
+                <td className="p-4 text-gray-600">{word.meaning}</td>
+                <td className="p-4">
+                  <span className="px-2 py-1 bg-blue-50 text-blue-600 text-xs rounded-full font-medium">
+                    {word.level}
+                  </span>
+                </td>
+                <td className="p-4 text-right flex justify-end gap-2">
+                  <AudioButton text={word.hanzi} />
+                  <button 
+                    onClick={() => setVocab(vocab.filter(w => w.id !== word.id))}
+                    className="p-2 rounded-full hover:bg-gray-100 text-gray-400 hover:text-red-500 transition-colors"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const CreateExamView = () => (
+    <div className="max-w-2xl mx-auto space-y-6">
+      <div className="text-center mb-8">
+        <h2 className="text-2xl font-bold text-gray-800">Generador de Exámenes</h2>
+        <p className="text-gray-500">Configura los parámetros y la IA armará el test.</p>
+      </div>
+
+      <div className="bg-white p-8 rounded-xl shadow-lg border border-gray-100 space-y-6">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Nombre del Examen</label>
+          <input 
+            type="text" 
+            className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-200 outline-none"
+            placeholder="Ej. Repaso Unidad 1"
+            value={examConfig.title}
+            onChange={(e) => setExamConfig({...examConfig, title: e.target.value})}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Nivel HSK</label>
+            <select 
+              className="w-full p-3 border rounded-lg bg-white focus:ring-2 focus:ring-red-200 outline-none"
+              value={examConfig.level}
+              onChange={(e) => setExamConfig({...examConfig, level: e.target.value})}
+            >
+              <option value="All">Todos los niveles</option>
+              <option value="HSK 1">HSK 1</option>
+              <option value="HSK 2">HSK 2</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Cantidad de Preguntas</label>
+            <select 
+              className="w-full p-3 border rounded-lg bg-white focus:ring-2 focus:ring-red-200 outline-none"
+              value={examConfig.questionCount}
+              onChange={(e) => setExamConfig({...examConfig, questionCount: Number(e.target.value)})}
+            >
+              <option value={3}>3 Preguntas (Demo)</option>
+              <option value={5}>5 Preguntas</option>
+              <option value={10}>10 Preguntas</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-gray-100">
+          <button 
+            onClick={generateQuiz}
+            className="w-full bg-red-600 text-white p-4 rounded-xl hover:bg-red-700 transition-all transform hover:scale-[1.02] flex items-center justify-center gap-2 font-bold shadow-md"
+          >
+            <Play size={20} /> Generar y Previsualizar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const StudentExamView = () => {
+    if (!activeQuiz) return null;
+    const currentQ = activeQuiz.questions[activeQuiz.currentQuestionIndex];
+    const isFinished = activeQuiz.completed;
+
+    const handleAnswer = (option) => {
+      if (isFinished) return;
+      
+      const isCorrect = option.id === currentQ.target.id;
+      const updatedQuestions = [...activeQuiz.questions];
+      updatedQuestions[activeQuiz.currentQuestionIndex].userAnswer = option;
+      
+      const nextIndex = activeQuiz.currentQuestionIndex + 1;
+      const finished = nextIndex >= activeQuiz.questions.length;
+
+      let newScore = activeQuiz.score;
+      if (isCorrect) newScore++;
+
+      setActiveQuiz({
+        ...activeQuiz,
+        questions: updatedQuestions,
+        score: newScore,
+        currentQuestionIndex: finished ? activeQuiz.currentQuestionIndex : nextIndex,
+        completed: finished
+      });
+    };
+
+    if (isFinished) {
+      return (
+        <div className="max-w-md mx-auto text-center space-y-6 pt-10">
+          <div className="bg-white p-8 rounded-2xl shadow-xl border border-gray-100">
+            <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+              <GraduationCap size={40} />
+            </div>
+            <h2 className="text-3xl font-bold text-gray-800 mb-2">¡Examen Terminado!</h2>
+            <p className="text-gray-500 mb-6">Has completado el examen "{activeQuiz.title}"</p>
+            
+            <div className="text-5xl font-bold text-red-600 mb-2">
+              {Math.round((activeQuiz.score / activeQuiz.questions.length) * 100)}%
+            </div>
+            <p className="text-sm text-gray-400 mb-8">
+              {activeQuiz.score} de {activeQuiz.questions.length} respuestas correctas
+            </p>
+
+            <button 
+              onClick={() => setView('dashboard')}
+              className="w-full bg-gray-900 text-white p-4 rounded-xl font-medium hover:bg-gray-800 transition-colors"
+            >
+              Volver al Inicio
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="max-w-md mx-auto h-full flex flex-col justify-center">
+        {/* Barra de progreso */}
+        <div className="mb-8">
+          <div className="flex justify-between text-sm text-gray-500 mb-2">
+            <span>Pregunta {activeQuiz.currentQuestionIndex + 1} de {activeQuiz.questions.length}</span>
+            <span>{activeQuiz.title}</span>
+          </div>
+          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-red-500 transition-all duration-300"
+              style={{ width: `${((activeQuiz.currentQuestionIndex + 1) / activeQuiz.questions.length) * 100}%` }}
+            ></div>
+          </div>
+        </div>
+
+        {/* Tarjeta de Pregunta */}
+        <div className="bg-white p-8 rounded-2xl shadow-xl border border-gray-100 relative">
+          <div className="absolute top-4 right-4">
+             <AudioButton text={currentQ.target.hanzi} />
+          </div>
+          
+          <div className="text-center mb-8 mt-4">
+            <p className="text-sm text-gray-400 uppercase tracking-wider mb-2">Selecciona el Pinyin correcto</p>
+            <h1 className="text-6xl font-bold text-gray-800 mb-2 font-serif">{currentQ.target.hanzi}</h1>
+            <p className="text-gray-500">Significado: {currentQ.target.meaning}</p>
+          </div>
+
+          <div className="space-y-3">
+            {currentQ.options.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => handleAnswer(opt)}
+                className="w-full p-4 text-left border-2 border-gray-100 rounded-xl hover:border-red-500 hover:bg-red-50 transition-all font-medium text-lg text-gray-700 active:scale-95"
+              >
+                {opt.pinyin}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // --- RENDERIZADO PRINCIPAL ---
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-800 font-sans flex">
+      {/* Sidebar de Navegación */}
+      <aside className="w-64 bg-white border-r border-gray-200 hidden md:flex flex-col">
+        <div className="p-6 border-b border-gray-100 flex items-center gap-3">
+          <div className="w-8 h-8 bg-red-600 rounded-lg flex items-center justify-center text-white font-bold">
+            P
+          </div>
+          <span className="text-xl font-bold tracking-tight">PandaKao</span>
+        </div>
+        
+        <nav className="flex-1 p-4 space-y-2">
+          <button 
+            onClick={() => setView('dashboard')}
+            className={`w-full flex items-center gap-3 p-3 rounded-lg transition-colors ${view === 'dashboard' ? 'bg-red-50 text-red-600' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            <LayoutDashboard size={20} /> Inicio
+          </button>
+          <button 
+            onClick={() => setView('vocab')}
+            className={`w-full flex items-center gap-3 p-3 rounded-lg transition-colors ${view === 'vocab' ? 'bg-red-50 text-red-600' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            <BookOpen size={20} /> Vocabulario
+          </button>
+          <button 
+            onClick={() => setView('create-exam')}
+            className={`w-full flex items-center gap-3 p-3 rounded-lg transition-colors ${view === 'create-exam' ? 'bg-red-50 text-red-600' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            <GraduationCap size={20} /> Exámenes
+          </button>
+        </nav>
+
+        <div className="p-4 border-t border-gray-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-500">
+              <Users size={20} />
+            </div>
+            <div>
+              <p className="text-sm font-medium">Profe Li</p>
+              <p className="text-xs text-gray-400">Administrador</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Contenido Principal */}
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+        {/* Header Móvil */}
+        <div className="md:hidden flex items-center justify-between mb-6">
+           <div className="flex items-center gap-2 font-bold text-xl">
+              <span className="text-red-600">Panda</span>Kao
+           </div>
+           <button className="p-2"><Menu size={24} /></button>
+        </div>
+
+        {view === 'dashboard' && <DashboardView />}
+        {view === 'vocab' && <VocabView />}
+        {view === 'create-exam' && <CreateExamView />}
+        {view === 'take-exam' && <StudentExamView />}
+      </main>
+    </div>
+  );
+}
